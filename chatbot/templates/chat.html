@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Full-Stack Expert AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <style>
+        .markdown-body pre { background: #1e1e1e; padding: 1rem; border-radius: 0.5rem; overflow-x: auto; }
+        .markdown-body code { font-family: 'Fira Code', monospace; font-size: 0.9rem; }
+        .markdown-body p { margin-bottom: 1rem; }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 font-sans">
+
+<div id="app" class="max-w-4xl mx-auto h-screen flex flex-col p-4">
+    <header class="py-4 border-b border-gray-700">
+        <h1 class="text-2xl font-bold text-blue-400">Expert Full-Stack AI</h1>
+        <p class="text-sm text-gray-400">Django & Vue.js 3 Specialist</p>
+    </header>
+
+    <div id="chat-box" class="flex-1 overflow-y-auto my-4 space-y-4 pr-2">
+        <div v-for="(msg, index) in messages" :key="index" 
+             :class="['p-4 rounded-lg max-w-[90%]', msg.role === 'user' ? 'bg-blue-900 ml-auto' : 'bg-gray-800 border border-gray-700']">
+            <p class="text-xs font-bold mb-1 uppercase tracking-widest text-gray-400">
+                {{ msg.role }}
+            </p>
+            <div class="markdown-body" v-html="renderMarkdown(msg.content)"></div>
+        </div>
+        <div v-if="loading" class="text-gray-500 animate-pulse italic">Thinking...</div>
+    </div>
+
+    <div class="flex gap-2 bg-gray-800 p-2 rounded-xl border border-gray-700">
+        <input 
+            v-model="userInput" 
+            @keyup.enter="sendMessage"
+            type="text" 
+            placeholder="Ask about Django, Vue 3, or system architecture..." 
+            class="flex-1 bg-transparent border-none focus:ring-0 text-white p-2"
+        >
+        <button 
+            @click="sendMessage"
+            class="bg-blue-600 hover:bg-blue-500 px-6 py-2 rounded-lg font-semibold transition"
+        >
+            Send
+        </button>
+    </div>
+</div>
+
+<script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+<script>
+    const { createApp, ref, nextTick } = Vue;
+
+    createApp({
+        setup() {
+            const userInput = ref('');
+            const messages = ref([]);
+            const loading = ref(false);
+
+            const renderMarkdown = (text) => {
+                // marked.parse handles the conversion of markdown to HTML strings
+                return marked.parse(text);
+            };
+
+            const scrollToBottom = async () => {
+                await nextTick();
+                const container = document.getElementById('chat-box');
+                container.scrollTop = container.scrollHeight;
+            };
+
+            const sendMessage = async () => {
+                if (!userInput.value.trim()) return;
+
+                const message = userInput.value;
+                messages.value.push({ role: 'user', content: message });
+                userInput.value = '';
+                loading.value = true;
+                
+                await scrollToBottom();
+
+                try {
+                    const response = await fetch("/", {
+                        method: "POST",
+                        headers: { 
+                            "Content-Type": "application/json",
+                            // This header is required once you remove @csrf_exempt from views.py
+                            "X-CSRFToken": "{{ csrf_token }}" 
+                        },
+                        body: JSON.stringify({ message })
+                    });
+                    const data = await response.json();
+                    
+                    messages.value.push({ role: 'bot', content: data.reply });
+                    
+                    // Trigger highlighting after Vue updates DOM
+                    nextTick(() => {
+                        document.querySelectorAll('pre code').forEach((el) => {
+                            hljs.highlightElement(el);
+                        });
+                    });
+
+                } catch (error) {
+                    console.error("Error:", error);
+                    messages.value.push({ role: 'system', content: "Error: Could not connect to the server." });
+                } finally {
+                    loading.value = false;
+                    await scrollToBottom();
+                }
+            };
+
+            return { userInput, messages, loading, sendMessage, renderMarkdown };
+        }
+    }).mount('#app');
+</script>
+
+</body>
+</html>
